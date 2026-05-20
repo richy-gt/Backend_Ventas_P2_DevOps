@@ -16,7 +16,7 @@ services:
       - DB_PASSWORD=admin123
     depends_on:
       db-ventas:
-        condition: service_healthy
+        condition: service_healthy 
     networks:
       - red-ventas
 
