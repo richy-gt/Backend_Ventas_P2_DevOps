@@ -1,0 +1,55 @@
+name: CI/CD AWS Deployment
+
+on:
+  push:
+    branches:
+      - deploy # Exigencia de la evaluación
+
+env:
+  # Cambiar según el repositorio: tu-usuario/api-ventas, tu-usuario/api-despachos o tu-usuario/app-front
+  IMAGE_NAME: tu-usuario/nombre-de-la-imagen
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
+
+      - name: Iniciar sesión en Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Extraer metadatos para Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=sha,format=short
+            type=raw,value=latest
+
+      - name: Construir y publicar imagen Docker
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ secrets.meta.outputs.labels }}
+
+  deploy-to-ec2:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Desplegar en AWS EC2 vía SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.AWS_EC2_HOST }}        # IP Pública de tu instancia EC2
+          username: ${{ secrets.AWS_EC2_USER }}    # Usualmente 'ubuntu' o 'ec2-user'
+          key: ${{ secrets.AWS_EC2_SSH_KEY }}      # Tu llave privada (.pem) para entrar a la instancia
+          script: |
+            cd /home/${{ secrets.AWS_EC2_USER }}/app
+            docker compose pull
+            docker compose up -d
