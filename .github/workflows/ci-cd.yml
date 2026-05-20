@@ -1,13 +1,13 @@
-name: CI/CD AWS Deployment
+name: CI/CD AWS Deployment (ECR)
 
 on:
   push:
     branches:
-      - deploy # Exigencia de la evaluación
+      - deploy 
 
 env:
-  # Cambiar según el repositorio: tu-usuario/api-ventas, tu-usuario/api-despachos o tu-usuario/app-front
-  IMAGE_NAME: tu-usuario/nombre-de-la-imagen
+  # URL de Amazon ECR para el backend de Ventas
+  IMAGE_NAME: 443078323792.dkr.ecr.us-east-1.amazonaws.com/api-ventas
 
 jobs:
   build-and-push:
@@ -16,11 +16,17 @@ jobs:
       - name: Checkout del código
         uses: actions/checkout@v4
 
-      - name: Iniciar sesión en Docker Hub
-        uses: docker/login-action@v3
+      - name: Configurar credenciales de AWS
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }} 
+          aws-region: us-east-1
+
+      - name: Iniciar sesión en Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
 
       - name: Extraer metadatos para Docker
         id: meta
@@ -34,10 +40,11 @@ jobs:
       - name: Construir y publicar imagen Docker
         uses: docker/build-push-action@v5
         with:
-          context: .
+          # VERIFICA: Cambia esto por el nombre exacto de tu carpeta de código de Ventas
+          context: ./Springboot-API-REST
           push: true
           tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ secrets.meta.outputs.labels }}
+          labels: ${{ steps.meta.outputs.labels }}
 
   deploy-to-ec2:
     needs: build-and-push
@@ -46,9 +53,9 @@ jobs:
       - name: Desplegar en AWS EC2 vía SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
-          host: ${{ secrets.AWS_EC2_HOST }}        # IP Pública de tu instancia EC2
-          username: ${{ secrets.AWS_EC2_USER }}    # Usualmente 'ubuntu' o 'ec2-user'
-          key: ${{ secrets.AWS_EC2_SSH_KEY }}      # Tu llave privada (.pem) para entrar a la instancia
+          host: ${{ secrets.AWS_EC2_HOST }}
+          username: ${{ secrets.AWS_EC2_USER }}
+          key: ${{ secrets.AWS_EC2_SSH_KEY }}
           script: |
             cd /home/${{ secrets.AWS_EC2_USER }}/app
             docker compose pull
